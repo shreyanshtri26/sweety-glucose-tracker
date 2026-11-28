@@ -16,8 +16,8 @@ const SERIES = [
 
 export default function MonthlyChart({ readings }) {
   const [chartType, setChartType] = useState('area');
-  const [show, setShow] = useState('average');
-  const [range, setRange] = useState('1M');
+  const [show, setShow] = useState('all');
+  const [range, setRange] = useState('All');
 
   const { rows, inRange } = useMemo(() => buildRows(readings, range), [readings, range]);
 
