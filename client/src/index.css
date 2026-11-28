@@ -426,9 +426,13 @@ select:focus {
   font-size: 0.78rem;
 }
 
-.stat-card-highlight .muted-text,
-.stat-card-highlight dt {
-  color: rgba(255, 255, 255, 0.78);
+.stat-card.stat-card-highlight .muted-text,
+.stat-card.stat-card-highlight .stat-grid dt {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.stat-card.stat-card-highlight .stat-grid dd {
+  color: #fff;
 }
 
 .stat-card-highlight .empty-state {
@@ -449,7 +453,7 @@ select:focus {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--text-2);
 }
 
 .stat-grid dd {
