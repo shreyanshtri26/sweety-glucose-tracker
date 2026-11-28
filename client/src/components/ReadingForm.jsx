@@ -1,5 +1,11 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { VALID_SLOTS, getTodayDateString, validateReadingForm } from '../utils/validation';
+
+function statusOf(v) {
+  if (v < 70) return 'low';
+  if (v > 180) return 'high';
+  return 'normal';
+}
 
 export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, existingReadings = [] }) {
   const [date, setDate] = useState(getTodayDateString());
@@ -7,33 +13,52 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
   const [value, setValue] = useState('');
   const [error, setError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const slotPicked = useRef(false); // true once the user (or an edit) chose the slot explicitly
 
-  // Get taken slots for the selected date
-  const takenSlots = useMemo(() => {
-    return existingReadings
-      .filter(r => r.date === date && (!editingReading || r.id !== editingReading.id))
-      .map(r => r.slot);
-  }, [date, existingReadings, editingReading]);
+  // Readings already logged for the chosen date, keyed by slot.
+  const bySlot = useMemo(() => {
+    const map = {};
+    existingReadings.forEach((r) => {
+      if (r.date === date) map[r.slot] = r;
+    });
+    return map;
+  }, [date, existingReadings]);
 
-  // Find next available slot
-  const nextAvailableSlot = useMemo(() => {
-    if (editingReading) return editingReading.slot;
-    return VALID_SLOTS.find(s => !takenSlots.includes(s)) || VALID_SLOTS[0];
-  }, [takenSlots, editingReading]);
+  const target = bySlot[slot] || null; // existing reading for this date + slot (saving updates it)
+  const filled = Object.keys(bySlot).length;
 
+  // Entering edit mode from the table jumps the form to that reading.
   useEffect(() => {
-    if (editingReading) {
-      setDate(editingReading.date);
-      setSlot(editingReading.slot);
-      setValue(String(editingReading.value));
-      setError('');
-    } else {
-      setDate(getTodayDateString());
-      setSlot(nextAvailableSlot);
-      setValue('');
-      setError('');
-    }
-  }, [editingReading, nextAvailableSlot]);
+    if (!editingReading) return;
+    slotPicked.current = true;
+    setDate(editingReading.date);
+    setSlot(editingReading.slot);
+    setError('');
+  }, [editingReading]);
+
+  // Unless the user chose a slot, follow the first free one for this date.
+  useEffect(() => {
+    if (slotPicked.current) return;
+    setSlot(VALID_SLOTS.find((s) => !bySlot[s]) || VALID_SLOTS[0]);
+  }, [bySlot]);
+
+  // Always show the stored value for an existing date + slot; blank otherwise.
+  const prefillKey = target ? `${target.id}:${target.value}` : `new:${date}:${slot}`;
+  useEffect(() => {
+    setValue(target ? String(target.value) : '');
+    setError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [prefillKey]);
+
+  const handleDateChange = (e) => {
+    slotPicked.current = false;
+    setDate(e.target.value);
+  };
+
+  const handleSlotChange = (next) => {
+    slotPicked.current = true;
+    setSlot(next);
+  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -46,14 +71,7 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
     setError('');
     setSubmitting(true);
     try {
-      await onSubmit({
-        date,
-        slot,
-        value: Number(String(value).trim()),
-      });
-      if (!editingReading) {
-        setValue('');
-      }
+      await onSubmit({ date, slot, value: Number(String(value).trim()) }, target);
     } catch (err) {
       setError(err.message || 'Could not save reading.');
     } finally {
@@ -61,16 +79,17 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
     }
   };
 
+  const updating = Boolean(target);
+
   return (
     <section className="card">
       <div className="card-header-row">
-        <h2>{editingReading ? '✏️ Edit Reading' : '➕ Add Glucose Reading'}</h2>
-        {!editingReading && date === getTodayDateString() && (
-          <span className="slot-progress">
-            {takenSlots.length}/4 slots filled today
-          </span>
-        )}
+        <h2>{editingReading ? 'Edit Reading' : 'Add Glucose Reading'}</h2>
+        <span className="slot-progress">
+          {filled}/4 slots filled for {date === getTodayDateString() ? 'today' : date}
+        </span>
       </div>
+
       <form onSubmit={handleSubmit} noValidate className="reading-form">
         <div className="form-grid">
           <div className="form-field">
@@ -80,43 +99,20 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
               type="date"
               value={date}
               max={getTodayDateString()}
-              onChange={(e) => setDate(e.target.value)}
+              onChange={handleDateChange}
             />
           </div>
 
           <div className="form-field">
-            <label htmlFor="reading-slot">
-              Time Slot
-              {!editingReading && takenSlots.length > 0 && (
-                <span className="slot-hint"> ({4 - takenSlots.length} remaining)</span>
-              )}
-            </label>
-            <select
-              id="reading-slot"
-              value={slot}
-              onChange={(e) => setSlot(e.target.value)}
-              disabled={editingReading}
-              className={editingReading ? 'slot-select-disabled' : ''}
-            >
-              {VALID_SLOTS.map((s) => {
-                const isTaken = takenSlots.includes(s);
-                const isEditingThis = editingReading && editingReading.slot === s;
-                return (
-                  <option
-                    key={s}
-                    value={s}
-                    disabled={isTaken && !isEditingThis}
-                  >
-                    {s}
-                    {isTaken && !isEditingThis && ' ✓'}
-                    {isEditingThis && ' (editing)'}
-                  </option>
-                );
-              })}
+            <label htmlFor="reading-slot">Time Slot</label>
+            <select id="reading-slot" value={slot} onChange={(e) => handleSlotChange(e.target.value)}>
+              {VALID_SLOTS.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                  {bySlot[s] ? ` - logged: ${bySlot[s].value} mg/dl` : ''}
+                </option>
+              ))}
             </select>
-            {!editingReading && takenSlots.length >= 4 && (
-              <p className="slot-warning">All 4 slots for this date are taken. Edit an existing reading instead.</p>
-            )}
           </div>
 
           <div className="form-field">
@@ -131,8 +127,29 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
               min="40"
               max="600"
             />
-            <span className="field-hint">Valid range: 40-600 mg/dl</span>
+            <span className="field-hint">
+              {updating
+                ? `Existing reading loaded. Saving will replace ${target.value} mg/dl.`
+                : 'Valid range: 40-600 mg/dl'}
+            </span>
           </div>
+        </div>
+
+        <div className="slot-strip">
+          {VALID_SLOTS.map((s) => {
+            const r = bySlot[s];
+            return (
+              <button
+                type="button"
+                key={s}
+                className={`slot-chip${s === slot ? ' is-active' : ''}${r ? ` has-value ${statusOf(r.value)}` : ''}`}
+                onClick={() => handleSlotChange(s)}
+              >
+                <span className="slot-chip-name">{s}</span>
+                <span className="slot-chip-value">{r ? `${r.value} mg/dl` : 'Not logged'}</span>
+              </button>
+            );
+          })}
         </div>
 
         {error && (
@@ -143,11 +160,7 @@ export default function ReadingForm({ onSubmit, editingReading, onCancelEdit, ex
 
         <div className="form-actions">
           <button type="submit" className="btn btn-primary" disabled={submitting}>
-            {submitting
-              ? 'Saving...'
-              : editingReading
-                ? 'Update Reading'
-                : 'Add Reading'}
+            {submitting ? 'Saving...' : updating ? 'Update Reading' : 'Add Reading'}
           </button>
           {editingReading && (
             <button type="button" className="btn btn-secondary" onClick={onCancelEdit}>

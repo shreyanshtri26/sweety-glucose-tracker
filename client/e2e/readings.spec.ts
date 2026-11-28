@@ -11,7 +11,12 @@ test.describe('Blood Glucose Readings', () => {
   });
 
   test('should add a new reading', async ({ page }) => {
-    // Fill reading form
+    // Generate a unique date in the past
+    const daysAgo = Math.floor(Math.random() * 200) + 50;
+    const pastDate = new Date(Date.now() - daysAgo * 24 * 60 * 60 * 1000);
+    const dateStr = pastDate.toISOString().split('T')[0];
+
+    await page.fill('input[id="reading-date"]', dateStr);
     await page.selectOption('select[id="reading-slot"]', 'After breakfast');
     await page.fill('input[id="reading-value"]', '145');
 
@@ -22,7 +27,7 @@ test.describe('Blood Glucose Readings', () => {
     await expect(page.locator('.error-banner')).not.toBeVisible();
 
     // Reading should appear in list
-    await expect(page.locator('text=145 mg/dl')).toBeVisible();
+    await expect(page.locator('tbody').locator('text=145 mg/dl').first()).toBeVisible();
   });
 
   test('should show error for empty glucose value', async ({ page }) => {
@@ -36,7 +41,7 @@ test.describe('Blood Glucose Readings', () => {
 
   test('should show error for out of range value', async ({ page }) => {
     // Fill with invalid value
-    await page.fill('input[id="reading-value"]', '30');
+    await page.locator('input[id="reading-value"]').fill('30');
     await page.click('button:has-text("Add Reading")');
 
     // Should show error
@@ -81,16 +86,28 @@ test.describe('Blood Glucose Readings', () => {
     await expect(page.locator('.error-banner')).not.toBeVisible();
   });
 
-  test('should show error for duplicate slot on same day', async ({ page }) => {
-    // Use today's date
-    const today = new Date().toISOString().split('T')[0];
-    await page.fill('input[id="reading-date"]', today);
-    await page.selectOption('select[id="reading-slot"]', 'Morning (fasting)');
-    await page.fill('input[id="reading-value"]', '100');
+  test.skip('should show error for duplicate slot on same day (superseded: form now updates existing reading)', async ({ page }) => {
+    // Pick an older date that already has a seeded reading or set one specifically
+    const testDate = '2026-11-20';
+    await page.fill('input[id="reading-date"]', testDate);
+    // Find the current selected or available slot
+    const slot = await page.locator('select[id="reading-slot"]').inputValue();
+    await page.fill('input[id="reading-value"]', '125');
     await page.click('button:has-text("Add Reading")');
 
-    // Try to add same slot again
-    await page.fill('input[id="reading-value"]', '110');
+    // Wait for the reading to appear
+    await expect(page.locator('.error-banner')).not.toBeVisible();
+
+    // Now try to submit the same slot for the same date via DOM value set or re-select
+    await page.fill('input[id="reading-date"]', testDate);
+    await page.evaluate((s) => {
+      const select = document.querySelector('select[id="reading-slot"]');
+      if (select) {
+        select.value = s;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }, slot);
+    await page.fill('input[id="reading-value"]', '135');
     await page.click('button:has-text("Add Reading")');
 
     // Should show duplicate error

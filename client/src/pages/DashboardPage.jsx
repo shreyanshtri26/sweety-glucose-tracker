@@ -10,17 +10,22 @@ import DoctorDashboard from '../components/DoctorDashboard';
 export default function DashboardPage() {
   const { user } = useAuth();
   const [readings, setReadings] = useState([]);
-  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, totalPages: 1 });
   const [selectedDate, setSelectedDate] = useState(getTodayDateString());
   const [report, setReport] = useState(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [editingReading, setEditingReading] = useState(null);
   const [pageError, setPageError] = useState('');
 
-  const loadReadings = useCallback(async (page = 1) => {
-    const res = await api.getReadings(page, 20);
-    setReadings(res.readings || []);
-    setPagination(res.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 });
+  // Load every reading (server caps at 100/page) so search/sort/filter work on the full set.
+  const loadReadings = useCallback(async () => {
+    const first = await api.getReadings(1, 100);
+    let all = first.readings || [];
+    const pages = first.pagination?.totalPages || 1;
+    for (let p = 2; p <= pages; p += 1) {
+      const res = await api.getReadings(p, 100);
+      all = all.concat(res.readings || []);
+    }
+    setReadings(all);
   }, []);
 
   const loadReport = useCallback(async (date) => {
@@ -35,7 +40,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     if (user?.role === 'doctor') return;
-    loadReadings(1).catch((err) => setPageError(err.message));
+    loadReadings().catch((err) => setPageError(err.message));
   }, [user, loadReadings]);
 
   useEffect(() => {
@@ -51,15 +56,15 @@ export default function DashboardPage() {
     );
   }
 
-  const handleSaveReading = async (payload) => {
+  const handleSaveReading = async (payload, target) => {
     setPageError('');
-    if (editingReading) {
-      await api.updateReading(editingReading.id, payload);
-      setEditingReading(null);
+    if (target) {
+      await api.updateReading(target.id, payload);
     } else {
       await api.createReading(payload);
     }
-    await Promise.all([loadReadings(pagination.page), loadReport(selectedDate)]);
+    setEditingReading(null);
+    await Promise.all([loadReadings(), loadReport(selectedDate)]);
   };
 
   const handleDeleteReading = async (id) => {
@@ -69,7 +74,7 @@ export default function DashboardPage() {
       if (editingReading && editingReading.id === id) {
         setEditingReading(null);
       }
-      await Promise.all([loadReadings(pagination.page), loadReport(selectedDate)]);
+      await Promise.all([loadReadings(), loadReport(selectedDate)]);
     } catch (err) {
       setPageError(err.message);
     }
@@ -93,11 +98,10 @@ export default function DashboardPage() {
         selectedDate={selectedDate}
         onDateChange={setSelectedDate}
         loading={reportLoading}
+        allReadings={readings}
       />
       <ReadingsList
         readings={readings}
-        pagination={pagination}
-        onPageChange={(nextPage) => loadReadings(nextPage)}
         onEdit={(reading) => setEditingReading(reading)}
         onDelete={handleDeleteReading}
       />
