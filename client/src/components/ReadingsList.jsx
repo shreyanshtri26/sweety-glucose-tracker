@@ -1,5 +1,11 @@
 import React from 'react';
 
+function getGlucoseStatus(value) {
+  if (value < 70) return { label: 'Low', class: 'glucose-low' };
+  if (value > 180) return { label: 'High', class: 'glucose-high' };
+  return { label: 'Normal', class: 'glucose-normal' };
+}
+
 export default function ReadingsList({
   readings,
   pagination,
@@ -27,35 +33,46 @@ export default function ReadingsList({
                   <th>Date</th>
                   <th>Time Slot</th>
                   <th>Glucose (mg/dl)</th>
+                  <th>Status</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {readings.map((reading) => (
-                  <tr key={reading.id}>
-                    <td>{reading.date}</td>
-                    <td>{reading.slot}</td>
-                    <td>
-                      <strong>{reading.value}</strong> mg/dl
-                    </td>
-                    <td className="actions-cell">
-                      <button
-                        type="button"
-                        className="btn btn-small btn-secondary"
-                        onClick={() => onEdit(reading)}
-                      >
-                        Edit
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-small btn-danger"
-                        onClick={() => onDelete(reading.id)}
-                      >
-                        Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {readings.map((reading) => {
+                  const status = getGlucoseStatus(reading.value);
+                  return (
+                    <tr key={reading.id}>
+                      <td>{reading.date}</td>
+                      <td>
+                        <span className="slot-badge">{reading.slot}</span>
+                      </td>
+                      <td>
+                        <strong>{reading.value}</strong> mg/dl
+                      </td>
+                      <td>
+                        <span className={`status-badge ${status.class}`}>
+                          {status.label}
+                        </span>
+                      </td>
+                      <td className="actions-cell">
+                        <button
+                          type="button"
+                          className="btn btn-small btn-secondary"
+                          onClick={() => onEdit(reading)}
+                        >
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-small btn-danger"
+                          onClick={() => onDelete(reading.id)}
+                        >
+                          Delete
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

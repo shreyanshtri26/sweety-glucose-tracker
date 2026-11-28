@@ -81,6 +81,7 @@ async function buildReportsForUser(userId, selectedDateParam) {
     monthToDate: {
       range: ranges.monthToDate,
       ...computeSummaryStats(mtdRes.rows),
+      readings: mtdRes.rows,
     },
     monthly: {
       range: ranges.monthly,

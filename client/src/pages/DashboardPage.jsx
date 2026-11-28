@@ -86,6 +86,7 @@ export default function DashboardPage() {
         onSubmit={handleSaveReading}
         editingReading={editingReading}
         onCancelEdit={() => setEditingReading(null)}
+        existingReadings={readings}
       />
       <ReportsPanel
         report={report}
