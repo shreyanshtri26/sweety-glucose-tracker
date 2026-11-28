@@ -1,0 +1,58 @@
+version: '3.9'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: sweety-postgres
+    environment:
+      POSTGRES_USER: ${PGUSER:-sweety_user}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-sweety_pass}
+      POSTGRES_DB: ${PGDATABASE:-sweety_db}
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./server/src/db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${PGUSER:-sweety_user} -d ${PGDATABASE:-sweety_db}']
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: sweety-redis
+    ports:
+      - '6379:6379'
+
+  server:
+    build: ./server
+    container_name: sweety-server
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      PORT: 5000
+      NODE_ENV: development
+      DATABASE_URL: postgresql://${PGUSER:-sweety_user}:${PGPASSWORD:-sweety_pass}@postgres:5432/${PGDATABASE:-sweety_db}
+      JWT_SECRET: ${JWT_SECRET:-dev_docker_secret_change_me}
+      REDIS_URL: redis://redis:6379
+      ENABLE_REMINDER_WORKER: 'true'
+      CLIENT_URL: http://localhost:5173
+    ports:
+      - '5000:5000'
+
+  client:
+    build: ./client
+    container_name: sweety-client
+    depends_on:
+      - server
+    environment:
+      VITE_API_URL: http://localhost:5000/api
+    ports:
+      - '5173:5173'
+
+volumes:
+  postgres_data:
