@@ -15,18 +15,24 @@ test.describe('Reports', () => {
     await expect(page.locator('h2:has-text("Reports")')).toBeVisible();
 
     // Check report cards
-    await expect(page.locator('text=Daily')).toBeVisible();
-    await expect(page.locator('text=Month-to-date')).toBeVisible();
-    await expect(page.locator('text=Monthly (Previous)')).toBeVisible();
+    await expect(page.locator('.stat-card:has-text("Daily")')).toBeVisible();
+    await expect(page.locator('.stat-card:has-text("Month-to-date")')).toBeVisible();
+    await expect(page.locator('.stat-card:has-text("Monthly (Previous)")')).toBeVisible();
 
     // Should show stats (average, highest, lowest, readings count)
-    await expect(page.locator('text=Average')).toBeVisible();
-    await expect(page.locator('text=Highest')).toBeVisible();
-    await expect(page.locator('text=Lowest')).toBeVisible();
-    await expect(page.locator('text=Readings')).toBeVisible();
+    await expect(page.locator('.stat-grid dt:has-text("Average")').first()).toBeVisible();
+    await expect(page.locator('.stat-grid dt:has-text("Highest")').first()).toBeVisible();
+    await expect(page.locator('.stat-grid dt:has-text("Lowest")').first()).toBeVisible();
+    await expect(page.locator('.stat-grid dt:has-text("Readings")').first()).toBeVisible();
   });
 
   test('should show daily readings breakdown', async ({ page }) => {
+    // Select yesterday to guarantee readings
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    const yesterdayStr = yesterday.toISOString().split('T')[0];
+    await page.fill('input[id="report-date"]', yesterdayStr);
+
     // Should show daily breakdown section
     await expect(page.locator('h3:has-text("Readings on")')).toBeVisible();
 
@@ -36,7 +42,7 @@ test.describe('Reports', () => {
 
   test('should display month-to-date trend chart', async ({ page }) => {
     // Chart should be visible
-    await expect(page.locator('text=Month-to-Date Daily Average Trend')).toBeVisible();
+    await expect(page.locator('text=Glucose Trends')).toBeVisible();
   });
 
   test('should change report date', async ({ page }) => {
@@ -64,6 +70,6 @@ test.describe('Reports', () => {
     await page.fill('input[id="report-date"]', dateStr);
 
     // Should show empty state
-    await expect(page.locator('text=No readings recorded for this period')).toBeVisible();
+    await expect(page.locator('text=No readings recorded for this period').first()).toBeVisible();
   });
 });

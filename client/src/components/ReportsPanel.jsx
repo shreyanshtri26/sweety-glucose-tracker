@@ -35,11 +35,11 @@ function StatCard({ title, subtitle, stats, highlight = false }) {
   );
 }
 
-export default function ReportsPanel({ report, selectedDate, onDateChange, loading }) {
+export default function ReportsPanel({ report, selectedDate, onDateChange, loading, allReadings }) {
   return (
     <section className="card">
       <div className="card-header-row">
-        <h2>📊 Reports</h2>
+        <h2>Reports</h2>
         <div className="date-picker-inline">
           <label htmlFor="report-date">Selected date:</label>
           <input
@@ -75,7 +75,7 @@ export default function ReportsPanel({ report, selectedDate, onDateChange, loadi
           </div>
 
           <div className="daily-breakdown">
-            <h3>📋 Readings on {report.daily.range.startDate}</h3>
+            <h3>Readings on {report.daily.range.startDate}</h3>
             {report.daily.readings.length === 0 ? (
               <p className="empty-state">
                 No readings logged on {report.daily.range.startDate}.
@@ -103,8 +103,8 @@ export default function ReportsPanel({ report, selectedDate, onDateChange, loadi
             )}
           </div>
 
-          <MonthlyChart chartData={report.chartData} />
-          <SlotChart readings={report.monthToDate.readings} />
+          <MonthlyChart readings={allReadings || report.monthToDate.readings} />
+          <SlotChart readings={allReadings || report.monthToDate.readings} />
         </>
       )}
     </section>

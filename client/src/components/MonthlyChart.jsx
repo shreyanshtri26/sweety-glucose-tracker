@@ -1,190 +1,117 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  Area,
-  AreaChart,
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Legend,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-  ReferenceLine,
+  Area, AreaChart, Bar, BarChart, CartesianGrid, Legend, Line, LineChart,
+  ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
+import {
+  AXIS_TICK, ChartTip, RANGE_OPTIONS, Segmented, ThresholdLegend,
+  axisFormat, buildRows, thresholds,
+} from './chartParts';
 
-export default function MonthlyChart({ chartData }) {
-  const [chartType, setChartType] = useState('line');
-  const [showMetrics, setShowMetrics] = useState('average');
+const SERIES = [
+  { key: 'average', name: 'Average', color: '#0d9488' },
+  { key: 'highest', name: 'Highest', color: '#e11d48' },
+  { key: 'lowest', name: 'Lowest', color: '#3b82f6' },
+];
 
-  if (!chartData || chartData.length === 0) {
-    return (
-      <div className="chart-empty">
-        <p className="empty-state">
-          No readings in this month yet to plot a trend chart.
-        </p>
-      </div>
+export default function MonthlyChart({ readings }) {
+  const [chartType, setChartType] = useState('area');
+  const [show, setShow] = useState('average');
+  const [range, setRange] = useState('1M');
+
+  const { rows, inRange } = useMemo(() => buildRows(readings, range), [readings, range]);
+
+  const active = SERIES.filter((s) => show === 'all' || show === s.key);
+  const vals = inRange.map((r) => r.value);
+  const summary = vals.length
+    ? [
+        ['Average', Math.round(vals.reduce((a, b) => a + b, 0) / vals.length)],
+        ['Peak', Math.max(...vals)],
+        ['Lowest', Math.min(...vals)],
+        ['Days logged', new Set(inRange.map((r) => r.date)).size],
+      ]
+    : [];
+
+  const common = (
+    <>
+      <CartesianGrid stroke="#eef1f6" vertical={false} />
+      <XAxis dataKey="date" tick={AXIS_TICK} tickLine={false} axisLine={{ stroke: '#e5e9f0' }} tickFormatter={axisFormat(range)} minTickGap={24} />
+      <YAxis domain={[40, 'auto']} tick={AXIS_TICK} tickLine={false} axisLine={false} width={36} />
+      <Tooltip content={<ChartTip />} cursor={{ stroke: '#cbd5e1' }} />
+      {active.length > 1 && <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />}
+      {thresholds}
+    </>
+  );
+  const margin = { top: 10, right: 16, left: 0, bottom: 4 };
+
+  let chart;
+  if (chartType === 'bar') {
+    chart = (
+      <BarChart key={range} data={rows} margin={margin}>
+        {common}
+        {active.map((s) => (
+          <Bar key={s.key} dataKey={s.key} name={s.name} fill={s.color} radius={[4, 4, 0, 0]} maxBarSize={22} />
+        ))}
+      </BarChart>
+    );
+  } else if (chartType === 'line') {
+    chart = (
+      <LineChart key={range} data={rows} margin={margin}>
+        {common}
+        {active.map((s) => (
+          <Line key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2.5} dot={rows.length > 45 ? false : { r: 3, strokeWidth: 0, fill: s.color }} activeDot={{ r: 6 }} />
+        ))}
+      </LineChart>
+    );
+  } else {
+    chart = (
+      <AreaChart key={range} data={rows} margin={margin}>
+        <defs>
+          {SERIES.map((s) => (
+            <linearGradient key={s.key} id={`g-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={s.color} stopOpacity={0.35} />
+              <stop offset="100%" stopColor={s.color} stopOpacity={0.02} />
+            </linearGradient>
+          ))}
+        </defs>
+        {common}
+        {active.map((s) => (
+          <Area key={s.key} type="monotone" dataKey={s.key} name={s.name} stroke={s.color} strokeWidth={2.5} fill={`url(#g-${s.key})`} activeDot={{ r: 6 }} />
+        ))}
+      </AreaChart>
     );
   }
-
-  const renderChart = () => {
-    const props = {
-      data: chartData,
-      margin: { top: 20, right: 30, left: 20, bottom: 5 },
-    };
-
-    if (chartType === 'line') {
-      return (
-        <LineChart {...props}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-          <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-          <YAxis domain={[40, 'auto']} tick={{ fontSize: 11 }} />
-          <Tooltip />
-          <Legend />
-          <ReferenceLine y={70} stroke="#fbbf24" strokeDasharray="3 3" label="Low" />
-          <ReferenceLine y={180} stroke="#ef4444" strokeDasharray="3 3" label="High" />
-          {showMetrics === 'all' || showMetrics === 'average' ? (
-            <Line
-              type="monotone"
-              dataKey="average"
-              name="Average"
-              stroke="#0f766e"
-              strokeWidth={2.5}
-              dot={{ r: 3 }}
-              activeDot={{ r: 5 }}
-            />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'highest' ? (
-            <Line
-              type="monotone"
-              dataKey="highest"
-              name="Highest"
-              stroke="#dc2626"
-              strokeWidth={2}
-              dot={{ r: 2 }}
-            />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'lowest' ? (
-            <Line
-              type="monotone"
-              dataKey="lowest"
-              name="Lowest"
-              stroke="#16a34a"
-              strokeWidth={2}
-              dot={{ r: 2 }}
-            />
-          ) : null}
-        </LineChart>
-      );
-    }
-
-    if (chartType === 'area') {
-      return (
-        <AreaChart {...props}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-          <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-          <YAxis domain={[40, 'auto']} tick={{ fontSize: 11 }} />
-          <Tooltip />
-          <Legend />
-          <ReferenceLine y={70} stroke="#fbbf24" strokeDasharray="3 3" label="Low" />
-          <ReferenceLine y={180} stroke="#ef4444" strokeDasharray="3 3" label="High" />
-          {showMetrics === 'all' || showMetrics === 'average' ? (
-            <Area
-              type="monotone"
-              dataKey="average"
-              name="Average"
-              stroke="#0f766e"
-              fill="#0f766e"
-              fillOpacity={0.3}
-            />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'highest' ? (
-            <Area
-              type="monotone"
-              dataKey="highest"
-              name="Highest"
-              stroke="#dc2626"
-              fill="#dc2626"
-              fillOpacity={0.2}
-            />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'lowest' ? (
-            <Area
-              type="monotone"
-              dataKey="lowest"
-              name="Lowest"
-              stroke="#16a34a"
-              fill="#16a34a"
-              fillOpacity={0.2}
-            />
-          ) : null}
-        </AreaChart>
-      );
-    }
-
-    if (chartType === 'bar') {
-      return (
-        <BarChart {...props}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-          <XAxis dataKey="date" tick={{ fontSize: 11 }} />
-          <YAxis domain={[40, 'auto']} tick={{ fontSize: 11 }} />
-          <Tooltip />
-          <Legend />
-          <ReferenceLine y={70} stroke="#fbbf24" strokeDasharray="3 3" label="Low" />
-          <ReferenceLine y={180} stroke="#ef4444" strokeDasharray="3 3" label="High" />
-          {showMetrics === 'all' || showMetrics === 'average' ? (
-            <Bar dataKey="average" name="Average" fill="#0f766e" />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'highest' ? (
-            <Bar dataKey="highest" name="Highest" fill="#dc2626" />
-          ) : null}
-          {showMetrics === 'all' || showMetrics === 'lowest' ? (
-            <Bar dataKey="lowest" name="Lowest" fill="#16a34a" />
-          ) : null}
-        </BarChart>
-      );
-    }
-  };
 
   return (
     <div className="chart-container">
       <div className="chart-header">
-        <h3>📈 Month-to-Date Glucose Trends</h3>
+        <h3>Glucose Trends</h3>
         <div className="chart-controls">
-          <div className="chart-control-group">
-            <label>Chart Type:</label>
-            <select value={chartType} onChange={(e) => setChartType(e.target.value)}>
-              <option value="line">Line</option>
-              <option value="area">Area</option>
-              <option value="bar">Bar</option>
-            </select>
-          </div>
-          <div className="chart-control-group">
-            <label>Show:</label>
-            <select value={showMetrics} onChange={(e) => setShowMetrics(e.target.value)}>
-              <option value="average">Average Only</option>
-              <option value="highest">Highest Only</option>
-              <option value="lowest">Lowest Only</option>
-              <option value="all">All Metrics</option>
-            </select>
-          </div>
+          <Segmented label="Chart type" value={chartType} onChange={setChartType} options={[['area', 'Area'], ['line', 'Line'], ['bar', 'Bar']]} />
+          <Segmented label="Metric" value={show} onChange={setShow} options={[['average', 'Average'], ['highest', 'Highest'], ['lowest', 'Lowest'], ['all', 'All']]} />
         </div>
       </div>
-      <ResponsiveContainer width="100%" height={300}>
-        {renderChart()}
-      </ResponsiveContainer>
-      <div className="chart-legend">
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: '#fbbf24' }}></span>
-          Low threshold (70 mg/dl)
-        </span>
-        <span className="legend-item">
-          <span className="legend-dot" style={{ background: '#ef4444' }}></span>
-          High threshold (180 mg/dl)
-        </span>
+      <div className="range-bar">
+        <Segmented label="Time range" value={range} onChange={setRange} options={RANGE_OPTIONS} />
+        {['6M', '9M', '1Y'].includes(range) && <span className="muted-text">Weekly averages</span>}
+        {['5Y', 'All'].includes(range) && <span className="muted-text">Monthly averages</span>}
       </div>
+      {rows.length === 0 ? (
+        <p className="empty-state">No readings in this period.</p>
+      ) : (
+        <>
+          <dl className="chart-summary">
+            {summary.map(([k, v]) => (
+              <div key={k}>
+                <dt>{k}</dt>
+                <dd>{v}</dd>
+              </div>
+            ))}
+          </dl>
+          <ResponsiveContainer width="100%" height={350}>{chart}</ResponsiveContainer>
+          <ThresholdLegend />
+        </>
+      )}
     </div>
   );
 }
